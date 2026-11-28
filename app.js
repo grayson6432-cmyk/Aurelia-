@@ -39,6 +39,10 @@ try {
   console.warn("Aurelia could not restore saved data.", error);
 }
 
+if (!saved.backendUrl) {
+  saved.backendUrl = "https://aurelia-ai.grayson6432.workers.dev/chat";
+}
+
 function persist() {
   try {
     localStorage.setItem(KEY, JSON.stringify(saved));
