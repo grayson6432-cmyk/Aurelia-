@@ -248,6 +248,7 @@ async function askBackend(text) {
   return data.reply.trim();
 }
 
+
 async function send(text) {
   text = text.trim();
 
@@ -295,19 +296,23 @@ async function send(text) {
 
   try {
     const response = await askBackend(text);
+
     addMessage("aurelia", response);
     speak(response);
     status("HERE WITH YOU");
-  
+
   } catch (error) {
     console.error("Aurelia connection failure:", error);
 
-    const response = `Connection error: ${error.message || error}`;
+    const response =
+      `Connection error: ${error.message || error}`;
 
     addMessage("aurelia", response);
     status("CONNECTION ERROR");
   }
+}
 
+  
 /* MEMORY SCREEN */
 
 function renderMemoryScreen() {
