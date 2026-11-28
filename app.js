@@ -21,7 +21,7 @@ const defaults = {
   memories: [],
   speak: true,
   saveHistory: true,
-  backendUrl: "",
+  backendUrl: "https://aurelia-ai.grayson6432.workers.dev/chat",
   backendToken: ""
 };
 
@@ -211,40 +211,21 @@ function demoReply(text) {
 
 async function askBackend(text) {
   const endpoint = saved.backendUrl.trim();
-
-  if (!endpoint) {
-    return demoReply(text);
-  }
-
-  const headers = {
-    "Content-Type": "application/json"
-  };
-
-  if (saved.backendToken) {
-    headers.Authorization = `Bearer ${saved.backendToken}`;
-  }
-
+  if (!endpoint) throw new Error("The AI backend address is missing. Open Settings and restore the Aurelia AI connection.");
+  const headers = { "Content-Type": "application/json" };
+  if (saved.backendToken) headers.Authorization = "Bearer " + saved.backendToken;
   const response = await fetch(endpoint, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({
-      message: text,
-      mode,
-      history: saved.history.slice(-20),
-      memories: saved.memories.map(memory => memory.text)
-    })
+    method: "POST", headers,
+    body: JSON.stringify({ message: text, mode, history: saved.history.slice(-20), memories: saved.memories.map(memory => memory.text) })
   });
-
+  const raw = await response.text();
+  let data = {};
+  try { data = raw ? JSON.parse(raw) : {}; } catch { data = { error: raw }; }
   if (!response.ok) {
-    throw new Error(`AI service returned ${response.status}`);
+    const detail = data.error || data.message || data.detail || raw;
+    throw new Error("AI service returned HTTP " + response.status + (detail ? ": " + String(detail).slice(0, 240) : ""));
   }
-
-  const data = await response.json();
-
-  if (typeof data.reply !== "string" || !data.reply.trim()) {
-    throw new Error("The AI service returned an invalid response.");
-  }
-
+  if (typeof data.reply !== "string" || !data.reply.trim()) throw new Error("The AI service responded, but did not return the expected reply text.");
   return data.reply.trim();
 }
 
@@ -542,10 +523,35 @@ function addBackendSettings() {
 
   const warning = document.createElement("small");
   warning.textContent =
-    "A token entered here is stored in this browser's local storage. Do not use a shared device.";
+    "This is your Aurelia backend access token, not your Gemini API key. It is stored in this browser. Keep the Gemini API key only in Cloudflare secrets.";
 
   warning.style.cssText =
     "display:block;color:#d9b77d;line-height:1.5;margin:5px 0 10px;";
+
+  const test = document.createElement("button");
+  test.textContent = "Test AI connection";
+  test.className = "text-btn";
+  test.style.margin = "10px 0";
+  test.addEventListener("click", async () => {
+    const value = endpoint.value.trim();
+    if (!value) { alert("Enter the Aurelia AI /chat address first."); return; }
+    let healthUrl;
+    try { healthUrl = new URL(value); healthUrl.pathname = "/health"; healthUrl.search = ""; }
+    catch { alert("That backend address is not a valid URL."); return; }
+    test.disabled = true; test.textContent = "Checking…";
+    try {
+      const headers = {};
+      const accessToken = token.value.trim();
+      if (accessToken) headers.Authorization = "Bearer " + accessToken;
+      const response = await fetch(healthUrl.toString(), { method: "GET", headers });
+      const body = await response.text();
+      if (!response.ok) throw new Error("HTTP " + response.status + ": " + body.slice(0, 200));
+      let result = {}; try { result = JSON.parse(body); } catch {}
+      if (result.ok === true && result.configured === true) alert("Aurelia AI backend is reachable and reports that it is configured. Save these settings, then send a test message.");
+      else alert("The backend answered, but its health response was unexpected: " + body.slice(0, 240));
+    } catch (error) { alert("Connection test failed: " + (error.message || error)); }
+    finally { test.disabled = false; test.textContent = "Test AI connection"; }
+  });
 
   const save = document.createElement("button");
   save.textContent = "Save connection settings";
@@ -571,7 +577,7 @@ function addBackendSettings() {
     );
   });
 
-  container.append(endpoint, token, warning, save);
+  container.append(endpoint, token, warning, test, save);
 
   const modalForm = $("#settingsDialog form");
   const old = modalForm.querySelector(".memory-box");
