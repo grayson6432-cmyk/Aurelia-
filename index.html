@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#09080d">
+  <meta name="description" content="Aurelia — your personal AI companion and assistant.">
+  <title>Aurelia</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="ambient ambient-a"></div><div class="ambient ambient-b"></div>
+  <header class="topbar">
+    <div class="brand"><div class="brand-mark">A</div><div><div class="brand-name">AURELIA</div><div class="brand-sub">PERSONAL INTELLIGENCE</div></div></div>
+    <button id="installBtn" class="install-btn" hidden>Install</button>
+    <button id="settingsBtn" class="icon-btn" aria-label="Settings">⚙</button>
+  </header>
+  <main class="layout">
+    <section class="companion-panel">
+      <div class="status-line"><span class="status-dot"></span><span id="statusText">HERE WITH YOU</span><span class="status-divider">/</span><span id="modeText">COMPANION MODE</span></div>
+      <div class="avatar-stage">
+        <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
+        <div class="avatar-glow"></div>
+        <div class="avatar-core" id="avatarCore">
+          <div class="avatar-hair"></div><div class="avatar-face">
+            <div class="brow brow-left"></div><div class="brow brow-right"></div>
+            <div class="eye eye-left"></div><div class="eye eye-right"></div>
+            <div class="nose"></div><div class="mouth"></div>
+          </div>
+          <div class="avatar-neck"></div><div class="avatar-shoulders"></div>
+        </div>
+        <div class="scan-line"></div>
+        <div class="avatar-caption"><span>AVATAR INTERFACE</span><span class="live-indicator">● LIVE</span></div>
+      </div>
+      <div class="companion-intro"><div class="eyebrow">YOUR COMPANION</div><h1>Aurelia<span>.</span></h1><p>Sharp-minded. Warm-hearted. Entirely her own.</p></div>
+      <div class="quick-stats"><div><span class="stat-label">MEMORY</span><strong id="memoryCount">0 saved</strong></div><div><span class="stat-label">CONNECTION</span><strong>Local session</strong></div><div><span class="stat-label">VOICE</span><strong id="voiceStatus">Available if supported</strong></div></div>
+    </section>
+    <section class="chat-panel">
+      <div class="chat-heading"><div><div class="eyebrow">CONVERSATION</div><h2>Talk to Aurelia</h2></div><button id="clearBtn" class="text-btn">Clear chat</button></div>
+      <div id="messages" class="messages" aria-live="polite">
+        <div class="message aurelia"><div class="message-avatar">A</div><div class="bubble-wrap"><div class="sender">AURELIA <span>JUST NOW</span></div><div class="bubble">There you are. I'm ready to build something worthwhile with you. What would you like to work on?</div></div></div>
+      </div>
+      <div class="suggestions"><button data-prompt="Tell me what you can do.">What can you do?</button><button data-prompt="Let's get to know each other.">Get to know each other</button><button data-prompt="Help me plan my day.">Plan my day</button></div>
+      <form id="chatForm" class="composer"><button type="button" id="micBtn" class="mic-btn" aria-label="Voice input">🎙</button><input id="messageInput" autocomplete="off" placeholder="Say something to Aurelia…" maxlength="2000"><button class="send-btn" type="submit" aria-label="Send">➤</button></form>
+      <div class="disclaimer">EARLY ACCESS · LOCAL DEMO MODE · CONVERSATIONS STAY ON THIS DEVICE</div>
+    </section>
+  </main>
+  <nav class="bottom-nav"><button class="nav-item active" data-mode="companion">◈ <span>Companion</span></button><button class="nav-item" data-mode="assistant">⌘ <span>Assistant</span></button><button class="nav-item" data-mode="memory">▤ <span>Memory</span></button></nav>
+  <dialog id="settingsDialog" class="modal"><form method="dialog"><div class="modal-head"><div><div class="eyebrow">PREFERENCES</div><h2>Settings</h2></div><button class="icon-btn">✕</button></div><label class="setting-row"><span><strong>Speak responses</strong><small>Use your browser's speech synthesis</small></span><input id="speakToggle" type="checkbox" checked></label><label class="setting-row"><span><strong>Save chat history</strong><small>Store conversations on this device</small></span><input id="historyToggle" type="checkbox" checked></label><div class="memory-box"><strong>About this build</strong><p>This is Aurelia's browser-first foundation. Replies currently use a local demo personality, not a connected AI model. A secure AI service, richer long-term memory, and a full 3D character renderer are planned integrations.</p></div><button class="primary-btn full">Done</button></form></dialog>
+  <script src="app.js"></script>
+</body>
+</html>
