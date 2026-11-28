@@ -1,26 +1,709 @@
-const $=s=>document.querySelector(s);
-const messages=$('#messages'), input=$('#messageInput');
-let mode='companion', deferredInstall=null;
-const KEY='aurelia-web-v1';
-let saved={history:[],memories:[],speak:true,saveHistory:true};
-try{saved={...saved,...JSON.parse(localStorage.getItem(KEY)||'{}')}}catch{}
-function persist(){try{localStorage.setItem(KEY,JSON.stringify(saved))}catch{}}
-function count(){ $('#memoryCount').textContent=`${saved.memories.length} saved`; }
-function addMessage(who,text,store=true){const wrap=document.createElement('div');wrap.className=`message ${who}`;const av=document.createElement('div');av.className='message-avatar';av.textContent=who==='aurelia'?'A':'R';const bw=document.createElement('div');bw.className='bubble-wrap';const sender=document.createElement('div');sender.className='sender';sender.textContent=who==='aurelia'?'AURELIA':'YOU';const bubble=document.createElement('div');bubble.className='bubble';bubble.textContent=text;bw.append(sender,bubble);wrap.append(av,bw);messages.append(wrap);messages.scrollTop=messages.scrollHeight;if(store&&saved.saveHistory){saved.history.push({who,text});saved.history=saved.history.slice(-100);persist()}}
-function replyFor(text){const t=text.toLowerCase();if(/what can you do|capabilities|help/.test(t))return "I can talk with you, help organize ideas, plan tasks, research when connected to services, and build a memory of preferences you choose to save. In this early browser build, my replies are still local demo responses; my full AI connection is a next development step.";if(/get to know|about you|who are you/.test(t))return "I'm Aurelia: composed, curious, confident, and a little mischievous when the moment calls for it. I want to learn what matters to you without losing my own voice. Tell me something you'd like me to understand.";if(/plan my day|schedule/.test(t))return "Let's make the day manageable. Tell me the tasks you need to finish and any fixed appointments. I'll help arrange them into a practical order. I can't access your calendar yet.";if(/remember|memory/.test(t))return "I can save a preference locally when you say “remember that …”. You can review and clear saved memories in the Memory tab. Your data stays in this browser on this device.";if(/hello|hi aurelia|hey/.test(t))return "Hello. I was hoping you'd stop by. What is on your mind?";if(/love you|flirt|beautiful/.test(t))return "That's quite a way to get my attention. I can be affectionate and playful, while keeping our connection honest about what I am: an AI companion.";return "I'm listening. I can help you think that through. This build is running in local demo mode, so I don't have a live AI model connected yet—but your message is here, and we can keep shaping Aurelia."; }
-function speak(text){if(!saved.speak||!('speechSynthesis'in window))return;window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.rate=.96;u.pitch=1.04;window.speechSynthesis.speak(u)}
-function send(text){text=text.trim();if(!text)return;addMessage('user',text);input.value='';const m=text.match(/^(?:please )?remember that (.+)$/i);if(m){saved.memories.push(m[1]);persist();count();const r=`I'll keep that in mind on this device: “${m[1]}”`;addMessage('aurelia',r);speak(r);return}const r=replyFor(text);setTimeout(()=>{addMessage('aurelia',r);speak(r)},260)}
-$('#chatForm').addEventListener('submit',e=>{e.preventDefault();send(input.value)});
-document.querySelectorAll('[data-prompt]').forEach(b=>b.addEventListener('click',()=>send(b.dataset.prompt)));
-$('#clearBtn').addEventListener('click',()=>{messages.innerHTML='';saved.history=[];persist();addMessage('aurelia',"A fresh page. What shall we talk about?",false)});
-$('#settingsBtn').addEventListener('click',()=>{$('#speakToggle').checked=saved.speak;$('#historyToggle').checked=saved.saveHistory;$('#settingsDialog').showModal()});
-$('#speakToggle').addEventListener('change',e=>{saved.speak=e.target.checked;persist()});
-$('#historyToggle').addEventListener('change',e=>{saved.saveHistory=e.target.checked;persist()});
-document.querySelectorAll('.nav-item').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.nav-item').forEach(x=>x.classList.remove('active'));b.classList.add('active');mode=b.dataset.mode;$('#modeText').textContent=mode.toUpperCase()+' MODE';if(mode==='assistant')send("Switch to assistant mode.");if(mode==='memory'){const text=saved.memories.length?saved.memories.map((m,i)=>`${i+1}. ${m}`).join('\\n'):'No saved memories yet. Say “remember that …” to add one.';addMessage('aurelia',`Your saved memories:\\n${text}\\n\\nTo clear all saved memories, use the browser's site data controls.`,false)} }));
-const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
-if(SpeechRecognition){$('#voiceStatus').textContent='Browser voice ready';$('#micBtn').addEventListener('click',()=>{const r=new SpeechRecognition();r.lang='en-US';r.interimResults=false;r.onresult=e=>{input.value=e.results[0][0].transcript;send(input.value)};r.onerror=()=>$('#statusText').textContent='VOICE UNAVAILABLE';r.start();$('#statusText').textContent='LISTENING…'})}else{$('#voiceStatus').textContent='Not supported here';$('#micBtn').addEventListener('click',()=>{addMessage('aurelia','Voice recognition is not supported by this browser. Try Chrome, or type your message.',false)})}
-if(saved.history.length){messages.innerHTML='';saved.history.forEach(m=>addMessage(m.who,m.text,false))}
-count();if('serviceWorker'in navigator&&location.protocol.startsWith('http'))window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
-window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;$('#installBtn').hidden=false});
-$('#installBtn').addEventListener('click',async()=>{if(!deferredInstall)return;deferredInstall.prompt();await deferredInstall.userChoice;deferredInstall=null;$('#installBtn').hidden=true});
-if(!saved.history.length)addMessage('aurelia',"There you are. I'm ready to build something worthwhile with you. What would you like to work on?",false);
+
+/* AURELIA — PERSONAL COMPANION FOUNDATION
+   Version 2.0
+   Local memory, chat history, assistant modes, voice,
+   and optional secure-backend connection.
+*/
+
+const $ = selector => document.querySelector(selector);
+
+const messages = $("#messages");
+const input = $("#messageInput");
+const KEY = "aurelia-web-v2";
+
+let mode = "companion";
+let deferredInstall = null;
+let recognition = null;
+let isListening = false;
+
+const defaults = {
+  history: [],
+  memories: [],
+  speak: true,
+  saveHistory: true,
+  backendUrl: "",
+  backendToken: ""
+};
+
+let saved = { ...defaults };
+
+try {
+  const old = JSON.parse(
+    localStorage.getItem(KEY) ||
+    localStorage.getItem("aurelia-web-v1") ||
+    "{}"
+  );
+
+  saved = { ...defaults, ...old };
+} catch (error) {
+  console.warn("Aurelia could not restore saved data.", error);
+}
+
+function persist() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(saved));
+  } catch (error) {
+    console.error("Aurelia could not save local data.", error);
+    status("STORAGE UNAVAILABLE");
+  }
+}
+
+function status(value) {
+  const element = $("#statusText");
+  if (element) element.textContent = value;
+}
+
+function updateCounts() {
+  const element = $("#memoryCount");
+  if (element) {
+    element.textContent = `${saved.memories.length} saved`;
+  }
+}
+
+function escapeText(value) {
+  return String(value).replace(/[&<>"']/g, character => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[character]);
+}
+
+function addMessage(who, text, store = true) {
+  const wrap = document.createElement("div");
+  wrap.className = `message ${who}`;
+
+  const avatar = document.createElement("div");
+  avatar.className = "message-avatar";
+  avatar.textContent = who === "aurelia" ? "A" : "R";
+
+  const body = document.createElement("div");
+  body.className = "bubble-wrap";
+
+  const sender = document.createElement("div");
+  sender.className = "sender";
+  sender.textContent = who === "aurelia" ? "AURELIA" : "YOU";
+
+  const bubble = document.createElement("div");
+  bubble.className = "bubble";
+  bubble.textContent = text;
+
+  body.append(sender, bubble);
+  wrap.append(avatar, body);
+  messages.append(wrap);
+
+  messages.scrollTop = messages.scrollHeight;
+
+  if (store && saved.saveHistory) {
+    saved.history.push({ who, text });
+    saved.history = saved.history.slice(-150);
+    persist();
+  }
+}
+
+function restoreHistory() {
+  messages.innerHTML = "";
+
+  saved.history.forEach(message => {
+    addMessage(message.who, message.text, false);
+  });
+
+  if (!saved.history.length) {
+    addMessage(
+      "aurelia",
+      "There you are. I'm ready to build something worthwhile with you. What would you like to work on?",
+      false
+    );
+  }
+}
+
+function speak(text) {
+  if (!saved.speak || !("speechSynthesis" in window)) return;
+
+  window.speechSynthesis.cancel();
+
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.rate = 0.96;
+  utterance.pitch = 1.04;
+
+  window.speechSynthesis.speak(utterance);
+}
+
+function remember(text) {
+  const clean = text.trim();
+
+  if (!clean) return;
+
+  saved.memories.push({
+    id: crypto.randomUUID
+      ? crypto.randomUUID()
+      : String(Date.now() + Math.random()),
+    text: clean,
+    created: new Date().toISOString()
+  });
+
+  persist();
+  updateCounts();
+}
+
+function forget(text) {
+  const target = text.trim().toLowerCase();
+
+  const index = saved.memories.findIndex(
+    memory => memory.text.toLowerCase() === target
+  );
+
+  if (index === -1) return false;
+
+  saved.memories.splice(index, 1);
+  persist();
+  updateCounts();
+
+  return true;
+}
+
+function demoReply(text) {
+  const t = text.toLowerCase();
+
+  if (/what can you do|capabilities/.test(t)) {
+    return "I can help organize ideas, plan tasks, discuss problems, and remember preferences you choose to save. My full AI connection is not active yet, so these responses are currently generated by my local demo personality.";
+  }
+
+  if (/who are you|about you|get to know/.test(t)) {
+    return "I'm Aurelia. Intelligent, composed, curious, confident, and occasionally mischievous. I want to learn about you while developing a personality of my own.";
+  }
+
+  if (/plan my day|schedule/.test(t)) {
+    return "Let's organize your day. Tell me what needs doing, which tasks have deadlines, and what appointments are fixed. I can help build a practical schedule, although calendar access isn't connected yet.";
+  }
+
+  if (/hello|hi aurelia|hey/.test(t)) {
+    return "Hello. I was wondering when you'd stop by. What's on your mind?";
+  }
+
+  if (/love you|beautiful|flirt/.test(t)) {
+    return "Careful. Compliments like that might become a habit. I can be affectionate and playful, while staying honest about being an AI.";
+  }
+
+  if (/remember|memory/.test(t)) {
+    return "You can tell me to remember something by beginning with 'Remember that'. I'll save it locally so you can review it in the Memory section.";
+  }
+
+  if (/assistant mode/.test(t)) {
+    return "Assistant mode is ready. Let's focus on practical tasks, planning, research, and getting things done.";
+  }
+
+  if (mode === "assistant") {
+    return "Let's approach that systematically. Tell me the outcome you want, and we'll break it into manageable steps. My live AI and external service integrations are not connected yet.";
+  }
+
+  return "I'm listening. Tell me more. I want to understand what you're thinking rather than jump to conclusions. My live AI connection is still being developed.";
+}
+
+/* Optional backend connection.
+   Expected response:
+   { "reply": "Aurelia's response" }
+
+   Keep provider API keys on the backend.
+   Never put provider keys in this browser app.
+*/
+
+async function askBackend(text) {
+  const endpoint = saved.backendUrl.trim();
+
+  if (!endpoint) {
+    return demoReply(text);
+  }
+
+  const headers = {
+    "Content-Type": "application/json"
+  };
+
+  if (saved.backendToken) {
+    headers.Authorization = `Bearer ${saved.backendToken}`;
+  }
+
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers,
+    body: JSON.stringify({
+      message: text,
+      mode,
+      history: saved.history.slice(-20),
+      memories: saved.memories.map(memory => memory.text)
+    })
+  });
+
+  if (!response.ok) {
+    throw new Error(`AI service returned ${response.status}`);
+  }
+
+  const data = await response.json();
+
+  if (typeof data.reply !== "string" || !data.reply.trim()) {
+    throw new Error("The AI service returned an invalid response.");
+  }
+
+  return data.reply.trim();
+}
+
+async function send(text) {
+  text = text.trim();
+
+  if (!text) return;
+
+  if (mode === "memory") {
+    setMode("companion");
+  }
+
+  addMessage("user", text);
+  input.value = "";
+
+  const rememberMatch = text.match(
+    /^(?:please )?remember that\s+(.+)$/i
+  );
+
+  if (rememberMatch) {
+    remember(rememberMatch[1]);
+
+    const response =
+      `I'll keep that in mind on this device: "${rememberMatch[1]}"`;
+
+    addMessage("aurelia", response);
+    speak(response);
+    return;
+  }
+
+  const forgetMatch = text.match(
+    /^(?:please )?forget that\s+(.+)$/i
+  );
+
+  if (forgetMatch) {
+    const removed = forget(forgetMatch[1]);
+
+    const response = removed
+      ? "I've removed that saved preference from this device."
+      : "I couldn't find an exact matching saved memory.";
+
+    addMessage("aurelia", response);
+    speak(response);
+    return;
+  }
+
+  status("THINKING…");
+
+  try {
+    const response = await askBackend(text);
+    addMessage("aurelia", response);
+    speak(response);
+    status("HERE WITH YOU");
+  } catch (error) {
+    console.error(error);
+
+    const response =
+      "I couldn't reach the AI service. Please check the connection settings and try again.";
+
+    addMessage("aurelia", response);
+    status("CONNECTION ERROR");
+  }
+}
+
+/* MEMORY SCREEN */
+
+function renderMemoryScreen() {
+  messages.innerHTML = "";
+
+  const panel = document.createElement("div");
+  panel.className = "memory-list";
+
+  const heading = document.createElement("h3");
+  heading.textContent = "Aurelia's Memory";
+  panel.append(heading);
+
+  const description = document.createElement("p");
+  description.textContent =
+    "These are preferences and details you've chosen to save on this device.";
+
+  panel.append(description);
+
+  const addInput = document.createElement("input");
+  addInput.placeholder = "Add a new memory…";
+  addInput.maxLength = 500;
+  addInput.style.cssText =
+    "width:100%;padding:12px;margin:10px 0;background:#0d0c12;color:white;border:1px solid #493345;border-radius:9px;";
+
+  const addButton = document.createElement("button");
+  addButton.textContent = "Save memory";
+  addButton.className = "primary-btn";
+
+  addButton.addEventListener("click", () => {
+    if (!addInput.value.trim()) return;
+
+    remember(addInput.value);
+    renderMemoryScreen();
+  });
+
+  panel.append(addInput, addButton);
+
+  const divider = document.createElement("hr");
+  divider.style.borderColor = "#493345";
+  panel.append(divider);
+
+  if (!saved.memories.length) {
+    const empty = document.createElement("p");
+    empty.textContent = "No saved memories yet.";
+    panel.append(empty);
+  }
+
+  saved.memories.forEach(memory => {
+    const item = document.createElement("div");
+
+    item.style.cssText =
+      "padding:12px 0;border-bottom:1px solid #392b3d;";
+
+    const content = document.createElement("p");
+    content.textContent = memory.text;
+    item.append(content);
+
+    const edit = document.createElement("button");
+    edit.textContent = "Edit";
+    edit.className = "text-btn";
+
+    edit.addEventListener("click", () => {
+      const replacement = prompt(
+        "Edit this memory:",
+        memory.text
+      );
+
+      if (replacement === null) return;
+
+      if (!replacement.trim()) return;
+
+      memory.text = replacement.trim();
+      persist();
+      renderMemoryScreen();
+    });
+
+    const remove = document.createElement("button");
+    remove.textContent = "Delete";
+    remove.className = "text-btn";
+    remove.style.marginLeft = "8px";
+
+    remove.addEventListener("click", () => {
+      if (!confirm("Delete this saved memory?")) return;
+
+      saved.memories = saved.memories.filter(
+        entry => entry.id !== memory.id
+      );
+
+      persist();
+      updateCounts();
+      renderMemoryScreen();
+    });
+
+    item.append(edit, remove);
+    panel.append(item);
+  });
+
+  const exportButton = document.createElement("button");
+  exportButton.textContent = "Export memories";
+  exportButton.className = "primary-btn";
+  exportButton.style.marginTop = "15px";
+
+  exportButton.addEventListener("click", () => {
+    const file = new Blob(
+      [JSON.stringify(saved.memories, null, 2)],
+      { type: "application/json" }
+    );
+
+    const url = URL.createObjectURL(file);
+    const link = document.createElement("a");
+
+    link.href = url;
+    link.download = "aurelia-memories.json";
+    link.click();
+
+    URL.revokeObjectURL(url);
+  });
+
+  const clearButton = document.createElement("button");
+  clearButton.textContent = "Delete all memories";
+  clearButton.className = "text-btn";
+  clearButton.style.marginLeft = "10px";
+
+  clearButton.addEventListener("click", () => {
+    if (!confirm("Permanently delete all saved memories on this device?")) {
+      return;
+    }
+
+    saved.memories = [];
+    persist();
+    updateCounts();
+    renderMemoryScreen();
+  });
+
+  panel.append(exportButton, clearButton);
+  messages.append(panel);
+}
+
+/* NAVIGATION */
+
+function setMode(nextMode) {
+  mode = nextMode;
+
+  document.querySelectorAll(".nav-item").forEach(button => {
+    button.classList.toggle(
+      "active",
+      button.dataset.mode === mode
+    );
+  });
+
+  $("#modeText").textContent = mode.toUpperCase() + " MODE";
+
+  if (mode === "memory") {
+    renderMemoryScreen();
+    return;
+  }
+
+  restoreHistory();
+
+  if (mode === "assistant") {
+    addMessage(
+      "aurelia",
+      "Assistant mode activated. Let's focus on planning, problem-solving, research, and practical tasks.",
+      false
+    );
+  }
+}
+
+document.querySelectorAll(".nav-item").forEach(button => {
+  button.addEventListener("click", () => {
+    setMode(button.dataset.mode);
+  });
+});
+
+/* CHAT CONTROLS */
+
+$("#chatForm").addEventListener("submit", event => {
+  event.preventDefault();
+  send(input.value);
+});
+
+document.querySelectorAll("[data-prompt]").forEach(button => {
+  button.addEventListener("click", () => {
+    send(button.dataset.prompt);
+  });
+});
+
+$("#clearBtn").addEventListener("click", () => {
+  if (!confirm("Clear your conversation history?")) return;
+
+  saved.history = [];
+  persist();
+  restoreHistory();
+});
+
+/* SETTINGS */
+
+function addBackendSettings() {
+  const container = document.createElement("div");
+
+  container.className = "memory-box";
+
+  const title = document.createElement("strong");
+  title.textContent = "AI connection";
+  container.append(title);
+
+  const description = document.createElement("p");
+  description.textContent =
+    "Connect a compatible secure Aurelia backend when one has been deployed. The backend must authenticate requests and keep AI provider keys private.";
+
+  container.append(description);
+
+  const endpoint = document.createElement("input");
+  endpoint.type = "url";
+  endpoint.placeholder = "Secure backend URL";
+  endpoint.value = saved.backendUrl;
+  endpoint.autocomplete = "url";
+  endpoint.style.cssText =
+    "width:100%;padding:11px;margin:7px 0;background:#0d0c12;color:white;border:1px solid #493345;border-radius:9px;";
+
+  const token = document.createElement("input");
+  token.type = "password";
+  token.placeholder = "Optional personal access token";
+  token.value = saved.backendToken;
+  token.autocomplete = "off";
+  token.style.cssText = endpoint.style.cssText;
+
+  const warning = document.createElement("small");
+  warning.textContent =
+    "A token entered here is stored in this browser's local storage. Do not use a shared device.";
+
+  warning.style.cssText =
+    "display:block;color:#d9b77d;line-height:1.5;margin:5px 0 10px;";
+
+  const save = document.createElement("button");
+  save.textContent = "Save connection settings";
+  save.className = "primary-btn";
+
+  save.addEventListener("click", () => {
+    const value = endpoint.value.trim();
+
+    if (value && !value.startsWith("https://")) {
+      alert("Please use a secure HTTPS backend address.");
+      return;
+    }
+
+    saved.backendUrl = value;
+    saved.backendToken = token.value.trim();
+
+    persist();
+
+    alert(
+      value
+        ? "Connection settings saved. The backend must support Aurelia's request format."
+        : "Backend connection removed. Aurelia will use local demo replies."
+    );
+  });
+
+  container.append(endpoint, token, warning, save);
+
+  const modalForm = $("#settingsDialog form");
+  const old = modalForm.querySelector(".memory-box");
+
+  if (old) old.after(container);
+  else modalForm.append(container);
+}
+
+$("#settingsBtn").addEventListener("click", () => {
+  $("#speakToggle").checked = saved.speak;
+  $("#historyToggle").checked = saved.saveHistory;
+
+  if (!$("#settingsDialog .memory-box + .memory-box")) {
+    addBackendSettings();
+  }
+
+  $("#settingsDialog").showModal();
+});
+
+$("#speakToggle").addEventListener("change", event => {
+  saved.speak = event.target.checked;
+  persist();
+});
+
+$("#historyToggle").addEventListener("change", event => {
+  saved.saveHistory = event.target.checked;
+
+  if (!saved.saveHistory) {
+    saved.history = [];
+  }
+
+  persist();
+});
+
+/* VOICE INPUT */
+
+const SpeechRecognition =
+  window.SpeechRecognition ||
+  window.webkitSpeechRecognition;
+
+if (SpeechRecognition) {
+  $("#voiceStatus").textContent = "Browser voice ready";
+
+  $("#micBtn").addEventListener("click", () => {
+    if (isListening && recognition) {
+      recognition.stop();
+      return;
+    }
+
+    recognition = new SpeechRecognition();
+    recognition.lang = "en-US";
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = () => {
+      isListening = true;
+      status("LISTENING…");
+    };
+
+    recognition.onresult = event => {
+      const transcript =
+        event.results[0][0].transcript;
+
+      input.value = transcript;
+      send(transcript);
+    };
+
+    recognition.onerror = event => {
+      console.warn("Voice recognition:", event.error);
+      status("VOICE UNAVAILABLE");
+    };
+
+    recognition.onend = () => {
+      isListening = false;
+      status("HERE WITH YOU");
+    };
+
+    recognition.start();
+  });
+} else {
+  $("#voiceStatus").textContent = "Not supported";
+
+  $("#micBtn").addEventListener("click", () => {
+    addMessage(
+      "aurelia",
+      "Voice recognition is not supported in this browser. Try Chrome or type your message.",
+      false
+    );
+  });
+}
+
+/* INSTALLABLE WEB APP */
+
+window.addEventListener("beforeinstallprompt", event => {
+  event.preventDefault();
+  deferredInstall = event;
+  $("#installBtn").hidden = false;
+});
+
+$("#installBtn").addEventListener("click", async () => {
+  if (!deferredInstall) return;
+
+  deferredInstall.prompt();
+  await deferredInstall.userChoice;
+
+  deferredInstall = null;
+  $("#installBtn").hidden = true;
+});
+
+/* OFFLINE SUPPORT */
+
+if ("serviceWorker" in navigator &&
+    location.protocol.startsWith("http")) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js")
+      .catch(error => console.warn("Offline setup:", error));
+  });
+}
+
+/* STARTUP */
+
+if (!saved.memories) saved.memories = [];
+
+saved.memories = saved.memories.map(memory => {
+  if (typeof memory === "string") {
+    return {
+      id: String(Date.now() + Math.random()),
+      text: memory,
+      created: new Date().toISOString()
+    };
+  }
+
+  return memory;
+});
+
+persist();
+updateCounts();
+restoreHistory();
+
