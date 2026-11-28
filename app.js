@@ -298,16 +298,15 @@ async function send(text) {
     addMessage("aurelia", response);
     speak(response);
     status("HERE WITH YOU");
+  
   } catch (error) {
-    console.error(error);
+    console.error("Aurelia connection failure:", error);
 
-    const response =
-      "I couldn't reach the AI service. Please check the connection settings and try again.";
+    const response = `Connection error: ${error.message || error}`;
 
     addMessage("aurelia", response);
     status("CONNECTION ERROR");
   }
-}
 
 /* MEMORY SCREEN */
 
